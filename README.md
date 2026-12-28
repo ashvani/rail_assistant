@@ -1,101 +1,265 @@
-# Spec-Driven Development Workspace
+# Rail Assistant
 
-This workspace separates product decisions, implementation planning, and executable
-work into a repeatable sequence:
+Rail Assistant is a read-only Indian Railways travel assistant for discovering trains,
+checking seat availability and fares, looking up PNR status, finding nearby stations,
+and estimating road transit routes. The project provides a React chat interface backed
+by a FastAPI service.
 
-1. Write or refine the specification.
-2. Create a technical plan from that specification.
-3. Break the plan into independently verifiable tasks.
-4. Implement one task at a time.
-5. Record decisions and validation evidence.
+The application is mock-first: deterministic sample data is used by default, so it can
+run locally without live rail API credentials. Live IRCTC API access and Google ADK
+mode can be enabled through environment configuration.
 
-## Workflow
+## Features
+
+- Natural-language chat for train and journey queries
+- Train search between stations for a journey date
+- Seat availability and fare/Tatkal estimates
+- PNR status lookup
+- Station name and code autocomplete
+- Nearest-station lookup using the bundled station index
+- Mock geocoding and road-route estimates
+- Server-Sent Events (SSE) trace updates for active agents
+- SQLite-backed response caching
+- Optional Google ADK multi-agent routing
+
+## Technology Stack
+
+### Backend
+
+- Python 3.11+
+- FastAPI and Uvicorn
+- Pydantic
+- HTTPX
+- SQLite TTL cache
+- Optional Google ADK and Gemini
+- python-dotenv
+
+### Frontend
+
+- React 18
+- TypeScript
+- Vite
+- Server-Sent Events and Fetch API
+- CSS
+
+### Development and tooling
+
+- `uv` for Python dependencies and commands
+- Node.js and npm
+- Python `unittest`
+
+## Architecture
 
 ```text
-spec.md -> plan.md -> tasks.md -> implementation -> verification
+Browser / React UI
+       |
+       | HTTP + SSE
+       v
+FastAPI API
+       |
+       +--> MockAssistant or Google ADK agents
+       |           |
+       |           +--> Rail discovery agent
+       |           +--> Availability / Tatkal agent
+       |           +--> PNR status agent
+       |           +--> Geo / transit agent
+       |
+       +--> IRCTC client
+       |       |
+       |       +--> Mock provider (default)
+       |       +--> Live IRCTC API (optional)
+       |
+       +--> SQLite TTL cache
+       +--> Bundled station data
 ```
 
-- Start a feature under `specs/features/<feature-name>/`.
-- Copy the templates from `specs/templates/`.
-- Keep specifications implementation-neutral.
-- Put technology choices and architecture in `plan.md`.
-- Keep granular, dependency-ordered work in `tasks.md`.
+The chat endpoint uses one of two assistant implementations:
 
-## Folder map
+- **Mock mode**: `MockAssistant` parses the request and delegates to specialized tools.
+- **ADK mode**: a supervisor agent routes work to specialized Google ADK sub-agents.
 
-```text
-specs/
-  constitution.md
-  README.md
-  features/
-    000-example/
-      spec.md
-      plan.md
-      tasks.md
-  templates/
-    spec-template.md
-    plan-template.md
-    tasks-template.md
-  checklists/
-    requirements.md
-    implementation.md
+The backend returns structured UI payloads together with a conversational reply and
+trace information. PNR responses are intentionally not cached. Regular rail responses
+can be cached in SQLite for the configured TTL.
+
+## API Overview
+
+| Method | Endpoint | Description |
+| --- | --- | --- |
+| `GET` | `/health` | Health and active assistant mode |
+| `GET` | `/api/v1/stations?q=...` | Search station names or codes |
+| `GET` | `/api/v1/stations/nearest?latitude=...&longitude=...&limit=5` | Find nearby indexed stations |
+| `GET` | `/api/v1/pnr/{pnr}` | Check PNR status |
+| `POST` | `/api/v1/chat` | Send a chat request |
+
+The chat endpoint accepts:
+
+```json
+{
+  "message": "Find trains from Delhi to Mumbai on 2026-12-28",
+  "user_id": "demo-user",
+  "session_id": "session-1"
+}
 ```
 
-## Working rules
+Send `Accept: text/event-stream` to receive trace and message events. Interactive API
+documentation is available at `http://127.0.0.1:8000/docs` while the backend is running.
 
-- Every requirement must be testable.
-- Every uncertain requirement must be listed in `Open questions`.
-- No implementation begins until required open questions are resolved.
-- Plans and tasks must be traceable to specification requirement IDs.
-- Update docs and tests as part of the implementation work, not afterward.
+## Prerequisites
 
-## IRCTC assistant prototype
+- Python 3.11 or newer
+- `uv`
+- Node.js 18 or newer
+- npm
 
-The implementation follows the IRCTC assistant architecture in
-`specs/features/000-example/plan.md`. External rail and geo responses are mocked by
-default, so the application runs without API credentials.
+## Installation
 
-### Run the backend
+From the project root:
 
 ```powershell
 uv sync
-uv run python main.py
 ```
 
-The API is available at `http://127.0.0.1:8000`; interactive API documentation is at
-`http://127.0.0.1:8000/docs`.
-
-### Run the frontend
+Install the frontend dependencies:
 
 ```powershell
 Set-Location frontend
 npm install
+Set-Location ..
+```
+
+For Google ADK support, install the optional dependencies:
+
+```powershell
+uv sync --extra adk
+```
+
+## Run Locally
+
+Start the backend:
+
+```powershell
+uv run python main.py
+```
+
+The backend is available at `http://127.0.0.1:8000`.
+
+In a second terminal, start the frontend:
+
+```powershell
+cd frontend
 npm run dev
 ```
 
-The Vite development server proxies API requests to the backend on port 8000.
+Open `http://localhost:5173`. Vite proxies `/api` and `/health` requests to the backend
+on port 8000.
 
-### Configuration
+## Configuration
 
-Copy `.env.example` to `.env` and set environment variables in the shell or deployment
-environment. Mock mode is the default:
+Settings can be placed in a `.env` file in the project root or supplied as environment
+variables.
 
-- `MOCK_EXTERNAL_APIS=true` uses deterministic mock IRCTC data and zero live API credits.
-- `ASSISTANT_MODE=adk` enables the Google ADK agents; install with
-  `uv sync --extra adk` and configure `GOOGLE_API_KEY`, or Vertex AI
-  environment/credentials.
-- `GOOGLE_MODEL` defaults to `gemini-2.5-flash-lite`. Set it only to a model
-  available to your Google AI/Vertex project and quota.
-- Set `MOCK_EXTERNAL_APIS=false` and `IRCTC_DEV_API_KEY` only when ready to call the
-  live IRCTC API.
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `ASSISTANT_MODE` | `mock` | `mock` or `adk` |
+| `MOCK_EXTERNAL_APIS` | `true` | Use deterministic mock rail data |
+| `CACHE_TTL_SECONDS` | `300` | Response cache lifetime in seconds |
+| `CACHE_PATH` | `backend/data/cache.sqlite3` | SQLite cache location |
+| `CORS_ORIGINS` | `http://localhost:5173` | Comma-separated allowed browser origins |
+| `GOOGLE_API_KEY` | unset | Google AI API key for ADK mode |
+| `GOOGLE_GENAI_USE_VERTEXAI` | `false` | Enable Vertex AI credentials |
+| `GOOGLE_CLOUD_PROJECT` | unset | Vertex AI project |
+| `GOOGLE_CLOUD_LOCATION` | `us-central1` | Vertex AI location |
+| `GOOGLE_MODEL` | `gemini-2.5-flash-lite` | Gemini model name |
+| `IRCTC_DEV_API_KEY` | unset | API key for the live IRCTC provider |
+| `IRCTC_BASE_URL` | `https://api.irctc.dev/api/v1` | Live IRCTC API base URL |
 
-Mock geocoding and road routes are estimates and should not be used for travel decisions.
-The bundled station index is a small sample, not a complete Indian Railways directory.
-The prototype uses in-memory sessions and a demo user ID; add real authentication and a
-durable session store before production use.
+Example mock configuration:
 
-### Test
+```dotenv
+ASSISTANT_MODE=mock
+MOCK_EXTERNAL_APIS=true
+```
+
+Example ADK configuration:
+
+```dotenv
+ASSISTANT_MODE=adk
+MOCK_EXTERNAL_APIS=true
+GOOGLE_API_KEY=your_google_api_key
+GOOGLE_MODEL=gemini-2.5-flash-lite
+```
+
+For live rail data:
+
+```dotenv
+MOCK_EXTERNAL_APIS=false
+IRCTC_DEV_API_KEY=your_irctc_api_key
+```
+
+Do not commit API keys or credentials to source control.
+
+## Example Queries
+
+- `Find trains from Delhi to Mumbai on 2026-12-28`
+- `Check PNR 1234567890`
+- `Check Tatkal fare for train 12951 3A tomorrow`
+- `Check availability for train 12951 3A on 2026-12-28`
+- `Find nearest stations near Mumbai`
+- `Get a road route from Mumbai to Pune`
+
+Journey dates can be written as `YYYY-MM-DD`, or as `today`, `tomorrow`, or
+`day after tomorrow`.
+
+## Testing
+
+Run the backend test suite:
 
 ```powershell
 uv run python -m unittest discover -s backend\tests -v
 ```
+
+Build the frontend to verify TypeScript and the production bundle:
+
+```powershell
+cd frontend
+npm run build
+```
+
+## Project Structure
+
+```text
+.
+|-- main.py                         # Uvicorn entry point
+|-- pyproject.toml                  # Python dependencies and package metadata
+|-- backend/
+|   |-- app/
+|   |   |-- main.py                 # FastAPI application and API routes
+|   |   |-- assistant.py            # Mock assistant orchestration
+|   |   |-- config.py               # Environment settings
+|   |   |-- session_store.py        # In-memory mock session store
+|   |   |-- adk/                    # Google ADK agents and tools
+|   |   |-- cache/                  # SQLite TTL cache
+|   |   |-- data/                   # Bundled station index
+|   |   +-- schemas/                # API and rail Pydantic models
+|   +-- tests/                      # API and integration tests
+|-- frontend/
+|   |-- src/
+|   |   |-- api/                    # Browser API client and SSE handling
+|   |   |-- components/             # React chat and result components
+|   |   +-- types/                  # Shared frontend TypeScript types
+|   |-- index.html
+|   +-- package.json
+`-- README.md
+```
+
+## Production and Safety Notes
+
+- Mock geocoding and route results are estimates and must not be used for real travel
+  decisions.
+- The bundled station list is a small sample rather than a complete Indian Railways
+  directory.
+- The app is read-only and does not support booking or payment.
+- Sessions use an in-memory demo session store in the current implementation.
+- Add real authentication, authorization, durable session storage, deployment secrets,
+  rate limiting, and provider-specific reliability checks before production use.
