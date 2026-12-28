@@ -1,0 +1,10 @@
+fastapi<1,>=0.115
+httpx<1,>=0.27
+opentelemetry-util-genai>=1.3b0
+pydantic<3,>=2.8
+python-dotenv<2,>=1
+tzdata>=2024.1
+uvicorn[standard]<1,>=0.30
+
+[adk]
+google-adk<3,>=2

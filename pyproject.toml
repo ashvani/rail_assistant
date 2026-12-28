@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "irctc-adk-assistant"
+version = "0.1.0"
+description = "A mock-first Indian Railways assistant built with FastAPI and Google ADK"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115,<1",
+    "httpx>=0.27,<1",
+    "opentelemetry-util-genai>=1.3b0",
+    "pydantic>=2.8,<3",
+    "python-dotenv>=1,<2",
+    "tzdata>=2024.1",
+    "uvicorn[standard]>=0.30,<1",
+]
+
+[project.optional-dependencies]
+adk = ["google-adk>=2,<3"]
+
+[tool.pytest.ini_options]
+pythonpath = ["backend"]
+testpaths = ["backend/tests"]
+
+[tool.setuptools.packages.find]
+where = ["backend"]
+include = ["app*"]
+
+[tool.setuptools.package-data]
+app = ["data/*.json"]
